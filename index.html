@@ -76,7 +76,7 @@ nav button{flex:1;max-width:150px;font-size:13px;font-weight:500;color:var(--mut
  <div class="wrap"><div class="nums" id="nums"></div><h2 style="margin-bottom:14px">Minutes jouées cette semaine</h2><div class="week" id="week"></div><div class="days" id="days"></div>
  <h2 style="margin:28px 0 6px">Le conseil du jour</h2><p id="tip"></p>
  <div id="inst"><h3>Mettre Croche sur l'écran d'accueil</h3><p>Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». Elle s'ouvrira en plein écran, même sans réseau.</p></div>
- <button id="reset" class="alt" style="margin-top:24px">Effacer ma progression</button></div>
+ <button id="reset" class="alt" style="margin-top:24px">Effacer ma progression</button><p class="mut" style="margin-top:14px;font-size:14px">Version 3</p></div>
 </section>
 </main>
 <nav id="nav">
@@ -161,8 +161,9 @@ const nst=a=>a==null?0:a>=.95?3:a>=.8?2:a>=.6?1:0,stars=a=>{const n=nst(a);retur
 
 /* ---------- Son ---------- */
 let AC,out,wave;const live=new Map();
+const sess=t=>{try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch{}};
 function audio(){try{if(!AC){AC=new(window.AudioContext||webkitAudioContext)();out=AC.createDynamicsCompressor();const g=AC.createGain();g.gain.value=.75;out.connect(g).connect(AC.destination);wave=AC.createPeriodicWave(new Float32Array(9),new Float32Array([0,1,.45,.28,.16,.1,.07,.04,.02]))}
- if(navigator.audioSession)navigator.audioSession.type=mic.on?'play-and-record':'playback';if(AC.state!=='running')AC.resume()}catch{}}
+ sess(mic.on||mic.ask?'play-and-record':'playback');if(AC.state!=='running')AC.resume()}catch{}}
 function on(m,v=.5,dur){if(!AC)return;off(m);const t=AC.currentTime,f=440*2**((m-69)/12),g=AC.createGain(),l=AC.createBiquadFilter(),D=Math.max(.7,4.5-(m-40)/16);
  l.type='lowpass';l.frequency.setValueAtTime(Math.min(9000,f*9),t);l.frequency.exponentialRampToValueAtTime(f*2.2,t+D*.6);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.5,t+.005);g.gain.exponentialRampToValueAtTime(v*.18,t+.35);g.gain.exponentialRampToValueAtTime(.0006,t+D);
@@ -173,7 +174,9 @@ function click(hi){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain()
 /* ---------- Micro et MIDI ---------- */
 const mic={on:false};
 async function micOn(){if(mic.on)return true;if(!navigator.mediaDevices?.getUserMedia)throw Error('none');
- mic.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});mic.on=true;audio();
+ /* Safari refuse le micro sans rien demander si la session audio est en lecture seule : on la change avant. */
+ mic.ask=true;sess('play-and-record');try{try{mic.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){if(e.name==='NotAllowedError')throw e;mic.stream=await navigator.mediaDevices.getUserMedia({audio:true})}}catch(e){sess('playback');throw e}finally{mic.ask=false}
+ mic.on=true;audio();
  const s=mic.src=AC.createMediaStreamSource(mic.stream);mic.a=AC.createAnalyser();mic.a.fftSize=8192;mic.a.smoothingTimeConstant=0;mic.a.minDecibels=-120;s.connect(mic.a);mic.buf=new Float32Array(8192);mic.hist=[];mic.seen=new Map;mic.acc=new Map;Object.assign(mic,{slow:.01,cnt:0,cand:-1,rec:new Map,poly:0,onset:false,ch:0,lev:0});return true}
 function micOff(){if(!mic.on)return;mic.on=false;mic.stream.getTracks().forEach(t=>t.stop());mic.src.disconnect();audio()}
 function pitch(b,sr){const n=1600,o=b.length-2500,lo=Math.floor(sr/1400),hi=Math.min(880,Math.floor(sr/62)),v=new Float32Array(hi+2);let mx=0,neg=false;
@@ -221,7 +224,7 @@ function open_(song,o={}){P.song=song;P.c=comp(song);P.hands=o.hands||'both';P.m
 function close_(){P.playing=false;cancelAnimationFrame(P.raf);micOff();off_all();flush();$('player').hidden=true;$('coach').hidden=true;document.body.style.overflow='';render()}
 const seg=(el,o,cur,cb)=>{el.innerHTML=o.map(([k,l])=>`<button data-k="${k}" aria-pressed="${k===cur}">${l}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b)cb(b.dataset.k)}};
 function ui(){seg($('modes'),[['listen','Écouter'],['wait','Pas à pas'],['tempo','En rythme']],P.mode,k=>{P.mode=k;setup()});$('hands').hidden=!P.c.two;if(P.c.two)seg($('hands'),[['l','Main gauche'],['both','Les deux'],['r','Main droite']],P.hands,k=>{P.hands=k;setup()});$('start').hidden=P.playing;$('start').style.top=kb()?'':'calc(100% - 92px)';$('start').textContent=P.t>P.from?'Reprendre':P.mode==='listen'?'Écouter':'Commencer';$('coach').hidden=true}
-async function play(){audio();if(P.mode==='listen')micOff();else if(inp()==='mic'&&!mic.on){try{await micOn()}catch{return say('Le micro n\'est pas accessible. Autorise-le pour ce site. Dans l\'aperçu il est toujours bloqué : il faut l\'appli hébergée en HTTPS.',[['Jouer au clavier à l\'écran',()=>{P.tmp='touch';setup();play()}],['Écouter le morceau',()=>{P.mode='listen';setup();play()}]])}}else if(inp()==='midi'&&!midiA){try{await midiOn()}catch{P.tmp='touch';toast('MIDI non géré par ce navigateur. Je remets le clavier à l\'écran.')}}
+async function play(){audio();if(P.mode==='listen')micOff();else if(inp()==='mic'&&!mic.on){try{await micOn()}catch(e){const n=e?.name||'';return say((self!==top?'Le micro est bloqué dans l\'aperçu. Ouvre l\'appli à son adresse, dans Safari.':n==='NotAllowedError'?'L\'accès au micro est refusé. Autorise-le dans les réglages du site, puis réessaie.':'Le micro n\'a pas démarré. Ferme les autres applis qui l\'utilisent, puis réessaie.')+` <small>(${esc(n||e?.message||'inconnu')})</small>`,[['Réessayer',play],['Jouer au clavier à l\'écran',()=>{P.tmp='touch';setup();play()}],['Écouter le morceau',()=>{P.mode='listen';setup();play()}]])}}else if(inp()==='midi'&&!midiA){try{await midiOn()}catch{P.tmp='touch';toast('MIDI non géré par ce navigateur. Je remets le clavier à l\'écran.')}}
  if($('player').hidden)return;P.playing=true;$('start').hidden=true;if($('coach').querySelector('button'))$('coach').hidden=true}
 function pause(){if(!P.playing)return;P.playing=false;ui()}
 const bs=b=>P.stat[b]||(P.stat[b]={n:0,ok:0,err:0});

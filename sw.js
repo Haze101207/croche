@@ -1,5 +1,5 @@
 // Réseau d'abord pour rester à jour, cache si pas de connexion.
-const C = 'croche-v4';
+const C = 'croche-v5';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'])));
   self.skipWaiting();
